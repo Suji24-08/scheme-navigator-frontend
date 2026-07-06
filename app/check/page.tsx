@@ -1,29 +1,14 @@
-// "use client";
-
-// import { useState } from "react";
-// import Nav from "../components/Nav";
-
-// // ...same types and API_URL as before...
-
-// export default function CheckPage() {
-//   // ...same state and handleSubmit logic as before, unchanged...
-
-//   return (
-//     <div className="min-h-screen bg-[#0a0d14]">
-//       <Nav />
-//       <div className="mx-auto max-w-2xl px-6 pt-16">
-//         {/* everything that was previously inside your returned JSX — 
-//             the hero text, textarea, button, error, and results — goes here */}
-//       </div>
-//     </div>
-//   );
-// }
-
-
 "use client";
 
 import { useState } from "react";
 import Nav from "../components/Nav";
+
+type FollowupState = {
+  question: string;
+  answer: string | null;
+  loading: boolean;
+  error: string | null;
+};
 
 type FinalResult = {
   scheme_name: string;
@@ -48,6 +33,7 @@ export default function CheckPage() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ApiResponse | null>(null);
   const [showResults, setShowResults] = useState(false);
+  const [followups, setFollowups] = useState<Record<number, FollowupState>>({});
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -74,6 +60,39 @@ export default function CheckPage() {
       setLoading(false);
     }
   }
+
+  async function handleAskFollowup(index: number, schemeName: string) {
+  const current = followups[index] || { question: "", answer: null, loading: false, error: null };
+  if (!current.question.trim()) return;
+
+  setFollowups((prev) => ({
+    ...prev,
+    [index]: { ...current, loading: true, error: null },
+  }));
+
+  try {
+    const res = await fetch(`${API_URL}/ask-followup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scheme_name: schemeName, question: current.question }),
+    });
+    if (!res.ok) throw new Error(`Server responded with ${res.status}`);
+    const data: { answer: string } = await res.json();
+    setFollowups((prev) => ({
+      ...prev,
+      [index]: { ...current, loading: false, answer: data.answer },
+    }));
+  } catch (err) {
+    setFollowups((prev) => ({
+      ...prev,
+      [index]: {
+        ...current,
+        loading: false,
+        error: err instanceof Error ? err.message : "Something went wrong.",
+      },
+    }));
+  }
+}
 
   return (
     <div className="min-h-screen bg-[#0a0d14]">
@@ -160,6 +179,41 @@ export default function CheckPage() {
                   <div className="mt-3 flex gap-4 border-t border-white/5 pt-3 font-mono text-[11px] text-gray-500">
                     <span>Confidence {(r.confidence * 100).toFixed(0)}%</span>
                     <span>Source: {r.citation}</span>
+                  </div>
+                  <div className="mt-4 border-t border-white/5 pt-3">
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={followups[i]?.question || ""}
+                        onChange={(e) =>
+                          setFollowups((prev) => ({
+                            ...prev,
+                            [i]: {
+                              ...(prev[i] || { question: "", answer: null, loading: false, error: null }),
+                              question: e.target.value,
+                            },
+                          }))
+                        }
+                        placeholder="Ask about this scheme..."
+                        className="flex-1 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-gray-200 outline-none placeholder:text-gray-500 focus:border-cyan-400/50"
+                      />
+                      <button
+                        onClick={() => handleAskFollowup(i, r.scheme_name)}
+                        disabled={followups[i]?.loading}
+                        className="rounded-lg bg-cyan-400/10 px-3 py-2 text-xs font-medium text-cyan-400 transition-colors hover:bg-cyan-400/20 disabled:opacity-50"
+                      >
+                        {followups[i]?.loading ? "..." : "Ask"}
+                      </button>
+                    </div>
+
+                    {followups[i]?.error && (
+                      <p className="mt-2 text-xs text-red-400">{followups[i].error}</p>
+                    )}
+                    {followups[i]?.answer && (
+                      <p className="mt-2 text-xs leading-relaxed text-gray-300">
+                        {followups[i].answer}
+                      </p>
+                    )}
                   </div>
                 </div>
               );
